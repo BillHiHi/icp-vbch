@@ -1,6 +1,6 @@
 "use client";
 
-import { useRef, useState, type ChangeEvent, type DragEvent } from "react";
+import { useId, useRef, useState, type ChangeEvent, type DragEvent } from "react";
 
 interface AudioUploaderProps {
   onUploadSuccess: (file: File) => Promise<void>;
@@ -15,6 +15,7 @@ export default function AudioUploader({
   isLoading,
   errorMessage,
 }: AudioUploaderProps) {
+  const fileInputId = useId();
   const [isDragOver, setIsDragOver] = useState(false);
   const [selectedFile, setSelectedFile] = useState<File | null>(null);
   const [localError, setLocalError] = useState<string | null>(null);
@@ -38,24 +39,49 @@ export default function AudioUploader({
     if (file && validateFile(file)) {
       setSelectedFile(file);
     }
+    e.target.value = "";
   };
 
-  const handleDragOver = (e: DragEvent<HTMLDivElement>) => {
+  const handleDragEnter = (e: DragEvent<HTMLLabelElement>) => {
     e.preventDefault();
-    setIsDragOver(true);
+    e.stopPropagation();
+    if (!isLoading) {
+      setIsDragOver(true);
+    }
   };
 
-  const handleDragLeave = (e: DragEvent<HTMLDivElement>) => {
+  const handleDragOver = (e: DragEvent<HTMLLabelElement>) => {
     e.preventDefault();
+    e.stopPropagation();
+    e.dataTransfer.dropEffect = isLoading ? "none" : "copy";
+    if (!isLoading && !isDragOver) {
+      setIsDragOver(true);
+    }
+  };
+
+  const handleDragLeave = (e: DragEvent<HTMLLabelElement>) => {
+    e.preventDefault();
+    e.stopPropagation();
     setIsDragOver(false);
   };
 
-  const handleDrop = (e: DragEvent<HTMLDivElement>) => {
+  const handleDrop = (e: DragEvent<HTMLLabelElement>) => {
     e.preventDefault();
+    e.stopPropagation();
     setIsDragOver(false);
+    if (isLoading) return;
+
     const file = e.dataTransfer.files?.[0];
     if (file && validateFile(file)) {
       setSelectedFile(file);
+    }
+  };
+
+  const handleClearFile = () => {
+    setSelectedFile(null);
+    setLocalError(null);
+    if (inputRef.current) {
+      inputRef.current.value = "";
     }
   };
 
@@ -76,11 +102,12 @@ export default function AudioUploader({
         </p>
       </div>
 
-      <div
+      <label
+        htmlFor={fileInputId}
+        onDragEnter={handleDragEnter}
         onDragOver={handleDragOver}
         onDragLeave={handleDragLeave}
         onDrop={handleDrop}
-        onClick={() => inputRef.current?.click()}
         className={`relative flex flex-col items-center justify-center p-8 border-2 border-dashed rounded-xl cursor-pointer transition-colors ${
           isDragOver
             ? "border-blue-500 bg-blue-50/50 dark:bg-blue-950/20"
@@ -88,11 +115,12 @@ export default function AudioUploader({
         }`}
       >
         <input
+          id={fileInputId}
           ref={inputRef}
           type="file"
-          accept=".wav,.mp3,.m4a"
+          accept=".wav,.mp3,.m4a,audio/wav,audio/mpeg,audio/mp4,audio/x-m4a"
           onChange={handleFileChange}
-          className="hidden"
+          className="sr-only"
           disabled={isLoading}
         />
 
@@ -122,7 +150,7 @@ export default function AudioUploader({
         <p className="text-xs text-zinc-500 dark:text-zinc-400 mt-1">
           Hỗ trợ .wav, .mp3, .m4a (tối đa 200MB)
         </p>
-      </div>
+      </label>
 
       {selectedFile && (
         <div className="mt-4 p-3 bg-zinc-100 dark:bg-zinc-800 rounded-lg flex items-center justify-between text-sm">
@@ -136,12 +164,9 @@ export default function AudioUploader({
           </div>
           <button
             type="button"
-            onClick={(e) => {
-              e.stopPropagation();
-              setSelectedFile(null);
-            }}
+            onClick={handleClearFile}
             disabled={isLoading}
-            className="text-xs text-red-500 hover:text-red-700 ml-2"
+            className="text-xs text-red-500 hover:text-red-700 ml-2 cursor-pointer"
           >
             Bỏ chọn
           </button>
