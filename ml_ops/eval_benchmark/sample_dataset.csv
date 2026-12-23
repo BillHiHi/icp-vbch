@@ -1,0 +1,5 @@
+group,ground_truth,audio_path,rttm_path
+north,"Chào anh chị, hôm nay chúng ta họp tiến độ dự án BSR.",data/test/north_01.wav,
+south,"Phân xưởng CDU và RFCC đang vận hành ổn định.",data/test/south_01.wav,
+quang_ngai_clean,"Đề nghị kiểm tra lịch turnaround cho phân xưởng FCC.",data/test/qn_clean_01.wav,
+quang_ngai_noisy,"Tổ bảo trì chuẩn bị shutdown hệ thống flare vào cuối tuần.",data/test/qn_noisy_01.wav,

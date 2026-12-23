@@ -1,0 +1,33 @@
+{
+  "domain": "BSR - Lọc hóa dầu Bình Sơn",
+  "prompt_prefix": "Thuật ngữ chuyên ngành nhà máy lọc dầu BSR:",
+  "terms": [
+    "BSR",
+    "FCC",
+    "RFCC",
+    "CDU",
+    "turnaround",
+    "TA",
+    "CCR",
+    "NHT",
+    "DHT",
+    "Kero",
+    "LCO",
+    "DO",
+    "FO",
+    "LPG",
+    "PP",
+    "Polypropylene",
+    "flare",
+    "shutdown",
+    "startup",
+    "catalyst",
+    "regenerator",
+    "reactor",
+    "boiler",
+    "turbine",
+    "heat exchanger",
+    "Dung Quất",
+    "Quảng Ngãi"
+  ]
+}

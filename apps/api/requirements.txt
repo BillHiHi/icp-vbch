@@ -1,0 +1,30 @@
+fastapi>=0.115.0
+uvicorn[standard]>=0.32.0
+pydantic>=2.9.0
+python-multipart>=0.0.12
+imageio-ffmpeg>=0.6.0
+python-dotenv>=1.0.1
+httpx>=0.27.0
+celery>=5.4.0
+redis>=5.2.0
+psycopg[binary]>=3.2.0
+pgvector>=0.3.6
+
+# Optional/local AI audio pipeline & ASR dependencies
+# torch>=2.2.0
+# torchaudio>=2.2.0
+# deepfilternet>=0.5.6
+# pyrnnoise>=0.3.8
+# silero-vad>=5.1.2
+# pyannote.audio>=3.3.2
+# faster-whisper>=1.1.0
+
+# Optional ML Ops LoRA training & CTranslate2 conversion
+# transformers>=4.46.0
+# datasets>=3.0.0
+# peft>=0.13.0
+# ctranslate2>=4.5.0
+
+# Optional evaluation benchmark
+# jiwer>=3.0.0
+# pyannote.metrics>=3.2.1
