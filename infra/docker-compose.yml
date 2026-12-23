@@ -7,6 +7,8 @@ services:
       POSTGRES_USER: ${POSTGRES_USER:-icp}
       POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:-icp_secret}
       POSTGRES_DB: ${POSTGRES_DB:-icp_meetings}
+    ports:
+      - "5432:5432"
     volumes:
       - pgdata:/var/lib/postgresql/data
       - ./postgres/init.sql:/docker-entrypoint-initdb.d/init.sql:ro
@@ -20,6 +22,8 @@ services:
     image: redis:7-alpine
     container_name: icp-redis
     restart: unless-stopped
+    ports:
+      - "6379:6379"
     volumes:
       - redisdata:/data
     healthcheck:
@@ -32,15 +36,10 @@ services:
     image: ollama/ollama:latest
     container_name: icp-ollama
     restart: unless-stopped
+    ports:
+      - "11434:11434"
     volumes:
       - ollamadata:/root/.ollama
-    deploy:
-      resources:
-        reservations:
-          devices:
-            - driver: nvidia
-              count: all
-              capabilities: [gpu]
 
   api:
     build:
@@ -79,8 +78,8 @@ services:
       LLM_MODEL: qwen2.5:7b-instruct
       OLLAMA_BASE_URL: http://ollama:11434
       OLLAMA_EMBED_MODEL: nomic-embed-text
-      ASR_DEVICE: cuda
-      ASR_COMPUTE_TYPE: int8_float16
+      ASR_DEVICE: ${ASR_DEVICE:-cpu}
+      ASR_COMPUTE_TYPE: ${ASR_COMPUTE_TYPE:-int8_float16}
     volumes:
       - audio_storage:/app/storage
     depends_on:
@@ -90,13 +89,6 @@ services:
         condition: service_healthy
       ollama:
         condition: service_started
-    deploy:
-      resources:
-        reservations:
-          devices:
-            - driver: nvidia
-              count: all
-              capabilities: [gpu]
 
   web:
     build:

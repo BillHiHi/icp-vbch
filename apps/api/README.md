@@ -19,10 +19,7 @@ pip install -r requirements.txt
 uvicorn app.main:app --reload --port 8000
 ```
 Swagger UI docs khả dụng tại: `http://localhost:8000/docs`
-lệnh chạy backend(Thay đường dẫn của máy)
-cd d:\icp-vbch\apps\api
-.\.venv\Scripts\Activate.ps1
-uvicorn app.main:app --reload --port 8000
+
 
 ## 4. Endpoints
 - `POST /meetings/upload`: Nhận file `.wav`, `.mp3`, `.m4a`, convert sang WAV 16kHz mono và trả về mock JSON DTO.
