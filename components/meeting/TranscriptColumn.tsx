@@ -1,7 +1,18 @@
 "use client";
 
 import { useId, useState, type RefObject } from "react";
-import type { TranscriptSegment, WordItem } from "@/types/meeting";
+import type {
+  DialectRegion,
+  TranscriptSegment,
+  WordItem,
+} from "@/types/meeting";
+
+const REGION_LABELS: Record<DialectRegion, string> = {
+  north: "Miền Bắc",
+  south: "Miền Nam",
+  central_other: "Miền Trung",
+  quang_ngai: "Quảng Ngãi",
+};
 
 interface TranscriptColumnProps {
   audioUrl: string;
@@ -111,10 +122,22 @@ export default function TranscriptColumn({
               }`}
             >
               {/* Speaker & Timestamp header */}
-              <div className="flex items-center justify-between mb-2">
-                <span className="inline-flex items-center px-2 py-0.5 rounded-full text-xs font-semibold bg-zinc-100 text-zinc-800 dark:bg-zinc-800 dark:text-zinc-200">
-                  {segment.speaker}
-                </span>
+              <div className="flex items-center justify-between mb-2 gap-2">
+                <div className="flex items-center gap-1.5 flex-wrap">
+                  <span className="inline-flex items-center px-2.5 py-0.5 rounded-full text-xs font-semibold bg-zinc-100 text-zinc-800 dark:bg-zinc-800 dark:text-zinc-200">
+                    {segment.speaker_name ?? segment.speaker}
+                  </span>
+                  <span
+                    title={`Độ tin cậy vùng miền: ${(segment.region_confidence * 100).toFixed(0)}%`}
+                    className={`inline-flex items-center px-2 py-0.5 rounded-full text-[11px] font-medium ${
+                      segment.region === "quang_ngai"
+                        ? "bg-orange-100 text-orange-800 border border-orange-300 dark:bg-orange-950/60 dark:text-orange-300 dark:border-orange-700"
+                        : "bg-zinc-100 text-zinc-600 border border-zinc-200 dark:bg-zinc-800/80 dark:text-zinc-400 dark:border-zinc-700"
+                    }`}
+                  >
+                    • {REGION_LABELS[segment.region]}
+                  </span>
+                </div>
                 <div className="flex items-center gap-2">
                   <span className="text-xs font-mono text-zinc-400 dark:text-zinc-500">
                     [{formatTimestamp(segment.start)} -{" "}

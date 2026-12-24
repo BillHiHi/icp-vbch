@@ -71,11 +71,9 @@ class FasterWhisperTranscriber:
         self.config = config or load_asr_config_from_env()
         self.initial_prompt = load_glossary_prompt(self.config.glossary_path)
         self._model: "WhisperModel | None" = None
+        self._lora_model: "WhisperModel | None" = None
 
-    def _get_model(self) -> "WhisperModel":
-        if self._model is not None:
-            return self._model
-
+    def _get_model(self, use_quang_ngai_lora: bool = False) -> "WhisperModel":
         try:
             from faster_whisper import WhisperModel
         except ImportError as exc:
@@ -83,11 +81,23 @@ class FasterWhisperTranscriber:
                 "faster-whisper is not installed. Install 'faster-whisper' in the backend environment."
             ) from exc
 
-        self._model = WhisperModel(
-            self.config.model_size_or_path,
-            device=self.config.device,
-            compute_type=self.config.compute_type,
-        )
+        if use_quang_ngai_lora:
+            lora_path = os.getenv("ASR_QUANG_NGAI_LORA_MODEL_PATH", "").strip()
+            if lora_path:
+                if self._lora_model is None:
+                    self._lora_model = WhisperModel(
+                        lora_path,
+                        device=self.config.device,
+                        compute_type=self.config.compute_type,
+                    )
+                return self._lora_model
+
+        if self._model is None:
+            self._model = WhisperModel(
+                self.config.model_size_or_path,
+                device=self.config.device,
+                compute_type=self.config.compute_type,
+            )
         return self._model
 
     def _transcribe_chunk(
@@ -96,11 +106,12 @@ class FasterWhisperTranscriber:
         speaker_id: str,
         time_offset: float,
         segment_index_start: int,
+        use_quang_ngai_lora: bool = False,
     ) -> list[ASRSegment]:
         if not wav_path.is_file():
             raise FileNotFoundError(f"Audio file not found: {wav_path}")
 
-        model = self._get_model()
+        model = self._get_model(use_quang_ngai_lora=use_quang_ngai_lora)
         raw_segments, _info = model.transcribe(
             str(wav_path),
             language=self.config.language,
@@ -148,6 +159,7 @@ class FasterWhisperTranscriber:
         self,
         wav_path: str | Path,
         speaker_id: str = "SPEAKER_00",
+        use_quang_ngai_lora: bool = False,
     ) -> ASRTranscriptResult:
         """Transcribe a single 16kHz WAV file with word timestamps and probabilities."""
         segments = self._transcribe_chunk(
@@ -155,6 +167,7 @@ class FasterWhisperTranscriber:
             speaker_id=speaker_id,
             time_offset=0.0,
             segment_index_start=1,
+            use_quang_ngai_lora=use_quang_ngai_lora,
         )
         return ASRTranscriptResult(
             model=self.config.model_size_or_path,

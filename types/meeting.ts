@@ -1,3 +1,9 @@
+export type DialectRegion =
+  | "north"
+  | "south"
+  | "central_other"
+  | "quang_ngai";
+
 export interface WordItem {
   word: string;
   start: number;
@@ -8,6 +14,9 @@ export interface WordItem {
 export interface TranscriptSegment {
   id: string;
   speaker: string;
+  speaker_name?: string;
+  region: DialectRegion;
+  region_confidence: number;
   start: number;
   end: number;
   text: string;
@@ -49,4 +58,12 @@ export interface SegmentUpdateResponse {
   feedback_id: number;
   corrected_text: string;
   rag_indexed: boolean;
+}
+
+export interface SpeakerEnrollResponse {
+  speaker_id: string;
+  full_name: string;
+  department: string;
+  default_region: DialectRegion;
+  embedding_dim: number;
 }

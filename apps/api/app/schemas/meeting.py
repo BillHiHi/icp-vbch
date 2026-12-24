@@ -11,6 +11,9 @@ class WordItem(BaseModel):
 class TranscriptSegment(BaseModel):
     id: str
     speaker: str
+    speaker_name: str | None = None
+    region: str = "quang_ngai"
+    region_confidence: float = Field(default=1.0, ge=0.0, le=1.0)
     start: float = Field(ge=0.0)
     end: float = Field(ge=0.0)
     text: str
@@ -52,3 +55,11 @@ class SegmentUpdateResponse(BaseModel):
     feedback_id: int
     corrected_text: str
     rag_indexed: bool
+
+
+class SpeakerEnrollResponse(BaseModel):
+    speaker_id: str
+    full_name: str
+    department: str
+    default_region: str
+    embedding_dim: int

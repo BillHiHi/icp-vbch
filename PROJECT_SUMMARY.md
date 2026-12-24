@@ -1,6 +1,6 @@
-# Tổng Hợp Tiến Độ Dự Án ICP-VBCH & Các Bước Tiếp Theo
+# Tổng Hợp Tiến Độ Dự Án ICP-VBCH & Hướng Phát Triển Tiếp Theo
 
-Tài liệu này tổng hợp toàn bộ các thành phần đã hoàn thành trong hệ thống **Tạo Biên Bản Cuộc Họp Tự Động (On-Premise)** và lộ trình các bước tiếp theo để huấn luyện AI và vận hành end-to-end với dữ liệu thật.
+Tài liệu này tổng hợp toàn bộ các thành phần đã hoàn thành trong hệ thống **Tạo Biên Bản Cuộc Họp Tự Động On-Premise (BSR)** và lộ trình phát triển tiếp theo.
 
 ---
 
@@ -8,99 +8,60 @@ Tài liệu này tổng hợp toàn bộ các thành phần đã hoàn thành tr
 
 ### 1. Frontend (Next.js App Router + Strict TypeScript)
 - **DTO & API Client:**
-  - `types/meeting.ts`: Định nghĩa interface khớp 100% với DTO backend (`WordItem`, `TranscriptSegment`, `ActionItem`, `MeetingSummary`, `MeetingUploadResponse`, `SegmentUpdateRequest`, `SegmentUpdateResponse`), tuyệt đối không dùng `any`.
-  - `lib/api/meetings.ts`: Giao tiếp `POST /meetings/upload` và `PATCH /meetings/{id}/segments/{seg_id}`.
+  - `types/meeting.ts`: Định nghĩa interface khớp 100% với DTO backend (`DialectRegion`, `WordItem`, `TranscriptSegment` kèm `speaker_name?`, `region`, `region_confidence`, `ActionItem`, `MeetingSummary`, `MeetingUploadResponse`, `SegmentUpdateRequest`, `SegmentUpdateResponse`, `SpeakerEnrollResponse`), tuyệt đối không dùng `any`.
+  - `lib/api/meetings.ts`: Tích hợp `uploadMeetingAudio`, `updateMeetingSegment`, và `enrollSpeaker`.
 - **Giao diện người dùng (`components/meeting/`):**
   - `AudioUploader.tsx`: Kéo-thả hoặc chọn file `.wav`, `.mp3`, `.m4a`, kiểm tra định dạng, hiển thị trạng thái loading và thông báo lỗi.
-  - `TranscriptColumn.tsx`: Trình phát audio đồng bộ timeline, tách rõ từng `speaker`, tự động tô vàng từ có `confidence < 0.75` để thư ký rà soát, click câu bất kỳ để audio `seek` đúng mốc `start`, và nút **Sửa** inline gửi hiệu đính về backend.
+  - `TranscriptColumn.tsx`: Trình phát audio đồng bộ timeline, click câu để tua đúng giây `start`, tô vàng từ có `confidence < 0.75`, hiển thị tên người nói (`speaker_name ?? speaker`) kèm **badge vùng giọng** (tô màu nổi bật cho `quang_ngai` + tooltip `region_confidence`), và nút **Sửa** inline gửi hiệu đính về backend.
   - `SummaryColumn.tsx`: Panel biên bản tóm tắt hiển thị `main_points`, `decisions`, và bảng `action_items` (`task`, `owner`, `deadline`).
+  - `SpeakerEnrollForm.tsx`: Form đăng ký giọng nói nhân sự (`full_name`, `department`, `default_region`, file audio mẫu) gọi `POST /speakers/enroll`.
   - `MeetingWorkspace.tsx`, `app/page.tsx`, `app/layout.tsx`: Điều phối luồng Upload → Giao diện 2 cột.
 
-### 2. Backend API (FastAPI + Pydantic v2 — `apps/api/`)
-- `app/main.py`:
-  - Bật CORS cho `http://localhost:3000`.
-  - `POST /meetings/upload`: Nhận `.wav`/`.mp3`/`.m4a`, gọi `ffmpeg` (`imageio-ffmpeg` fallback) chuyển đổi sang **WAV 16kHz mono**, lưu tại `apps/api/storage/audio/` (hiện trả mock JSON DTO để test UI).
-  - `GET /meetings/{id}/audio`: Phục vụ file audio tĩnh hỗ trợ tua (`seek`) trên trình phát.
-  - `PATCH /meetings/{id}/segments/{seg_id}`: Lưu câu thư ký đã sửa vào bảng `feedback_samples` trong PostgreSQL và đẩy tác vụ Celery nhúng biên bản đã duyệt vào `pgvector`.
-  - `GET /feedback/export-jsonl`: Xuất dữ liệu `feedback_samples` ra định dạng JSONL phục vụ train lại LoRA định kỳ.
-- `app/db/postgres.py` & `app/worker/celery_app.py`: Kết nối PostgreSQL (`pgvector`), lưu feedback, và chạy Celery task nền gọi Ollama `/api/embeddings` (`nomic-embed-text`) hoàn toàn On-Premise.
+### 2. Backend API & Cơ Sở Dữ Liệu (`apps/api/`)
+- **Endpoints (`app/main.py` & `app/schemas/meeting.py`):**
+  - `POST /meetings/upload`: Convert `.wav`/`.mp3`/`.m4a` sang **WAV 16kHz mono** bằng `ffmpeg` (`imageio-ffmpeg` fallback). Hỗ trợ cờ `USE_MOCK_PIPELINE` (`true`: trả mock JSON để test UI; `false`: chạy pipeline AI đầy đủ).
+  - `GET /meetings/{id}/audio`: Phục vụ file audio tĩnh hỗ trợ tua (`seek`).
+  - `POST /speakers/enroll`: Nhận thông tin nhân sự + audio mẫu → convert WAV 16kHz mono → trích voiceprint 192 chiều bằng `SpeakerIdentifier` → lưu PostgreSQL qua `upsert_speaker_profile`.
+  - `PATCH /meetings/{id}/segments/{seg_id}`: Lưu cặp sửa lỗi vào bảng `feedback_samples` và kích hoạt Celery task nhúng biên bản đã duyệt vào `pgvector`.
+  - `GET /feedback/export-jsonl`: Xuất dữ liệu `feedback_samples` ra JSONL phục vụ train lại LoRA định kỳ.
+- **PostgreSQL + pgvector (`app/db/postgres.py` & `infra/postgres/init.sql`):**
+  - Bảng `feedback_samples`: Lưu cặp `(audio_chunk_path, original_text, corrected_text, speaker_id)`.
+  - Bảng `meeting_minute_embeddings`: Lưu vector 768 chiều kèm HNSW index phục vụ RAG.
+  - Bảng `speaker_profiles`: Lưu voiceprint `vector(192)` kèm HNSW index; hỗ trợ `upsert_speaker_profile(...)` và `match_speaker_by_embedding(..., threshold=0.75)` dùng Cosine Distance (`<=>`).
+- **Celery Worker (`app/worker/celery_app.py`):**
+  - Chạy tác vụ nền gọi Ollama cục bộ `/api/embeddings` (`nomic-embed-text`) lưu vector biên bản vào `pgvector`, không block FastAPI event loop.
 
-### 3. Các Module AI & Xử Lý Ngôn Ngữ Cục Bộ (`apps/api/app/services/`)
+### 3. Pipeline AI Cục Bộ (`apps/api/app/services/`)
 - **Tiền xử lý âm thanh (`audio_pipeline/`):**
-  - `AudioPreprocessor` dạng modular gồm 3 bước bật/tắt độc lập qua `AudioPipelineConfig`:
-    1. Khử ồn bằng **DeepFilterNet** (GPU) hoặc fallback **RNNoise** (CPU).
-    2. **VAD** bằng `silero-vad` trả về timestamp có tiếng nói.
-    3. **Speaker Diarization** bằng `pyannote.audio` (đọc `HF_TOKEN` từ `.env`), cắt audio chunk theo từng người nói và xuất `segments.json`.
+  - `preprocessor.py` (`AudioPreprocessor`): 3 bước modular bật/tắt bằng `AudioPipelineConfig`: (1) khử ồn **DeepFilterNet** (GPU) / **RNNoise** (CPU fallback), (2) **VAD** (`silero-vad`), (3) **Speaker Diarization** (`pyannote.audio`, đọc `HF_TOKEN` từ `.env`), xuất `segments.json` + audio chunks.
+  - `speaker_identifier.py` (`SpeakerIdentifier`): Trích xuất embedding 192 chiều bằng `speechbrain/spkrec-ecapa-voxceleb` (có fallback dummy vector deterministic khi thiếu weight).
+  - `dialect_classifier.py` (`DialectClassifier`): Phân loại audio chunk thành 4 nhãn `north`, `south`, `central_other`, `quang_ngai` kèm `confidence` (có fallback mặc định khi chưa nạp checkpoint).
 - **ASR Engine (`asr_engine/`):**
-  - `FasterWhisperTranscriber` dùng `faster-whisper` với `compute_type` đọc từ `.env` (`int8_float16` hoặc `float16`).
-  - Nạp danh sách thuật ngữ BSR (`FCC`, `RFCC`, `CDU`, `turnaround`, ...) từ `glossary.json` vào `initial_prompt`, trả về `word_timestamps=True` kèm `probability` từng từ.
+  - `transcriber.py` (`FasterWhisperTranscriber`) + `glossary.json`: Dùng `faster-whisper` (`compute_type` `int8_float16` / `float16`), nạp thuật ngữ BSR (`FCC`, `RFCC`, `CDU`, `turnaround`, ...) vào `initial_prompt`, trả về `word_timestamps=True` + `probability`, hỗ trợ `use_quang_ngai_lora=True` khi `region == "quang_ngai"`.
 - **LLM Post-processing (`llm_postprocess/`):**
-  - `MeetingRefiner` gọi local OpenAI-compatible API của **vLLM / Ollama** (`qwen2.5:7b-instruct`), chặn mọi endpoint cloud (On-Premise Security):
-    1. Sửa lỗi chính tả phương ngữ Quảng Ngãi kết hợp `glossary.json`, giữ nguyên `speaker` & `start`/`end`, ép đầu ra JSON chuẩn.
-    2. Tổng hợp thành biên bản họp (`main_points`, `decisions`, `action_items`).
+  - `refiner.py` (`MeetingRefiner`): Gọi local OpenAI-compatible API của **vLLM / Ollama** (`qwen2.5:7b-instruct`), chặn mọi endpoint cloud (On-Premise Security), thực hiện hiệu đính chính tả phương ngữ Quảng Ngãi (giữ nguyên speaker & timestamp) và tổng hợp biên bản họp.
 
-### 4. ML Ops: Fine-tuning LoRA & Benchmark (`ml_ops/`)
-- `ml_ops/lora_training/train_phowhisper_lora.py`: Fine-tune `vinai/PhoWhisper-medium` bằng `peft` (LoRA) trên dataset giọng Quảng Ngãi dạng manifest JSON.
-- `ml_ops/lora_training/convert_to_ct2.py`: Merge LoRA adapter và convert sang định dạng **CTranslate2** (`float16` / `int8_float16`) cho `faster-whisper`.
-- `ml_ops/eval_benchmark/evaluate.py`: Đánh giá bằng `jiwer` và `pyannote.metrics` trên CSV test (`north`, `south`, `quang_ngai_clean`, `quang_ngai_noisy`), đo **Before vs After LLM** và xuất báo cáo `report.md` / `report.json` gồm WER, DER, RTF, và độ chính xác từ khóa trong `glossary.json`.
-
-### 5. Hạ Tầng On-Premise (`infra/`)
-- `infra/docker-compose.yml` & `infra/docker-compose.gpu.yml`: Cấu hình `postgres` (`pgvector/pgvector:pg16`), `redis`, `ollama`, `api`, `worker`, `web`, và `nginx` reverse proxy (`infra/nginx/default.conf`, `infra/postgres/init.sql`).
+### 4. ML Ops & Hạ Tầng On-Premise (`ml_ops/` & `infra/`)
+- **LoRA Fine-tuning & Convert CTranslate2 (`ml_ops/lora_training/`):** `train_phowhisper_lora.py` (`peft`) và `convert_to_ct2.py` (merge & convert CTranslate2).
+- **Benchmark (`ml_ops/eval_benchmark/`):** `evaluate.py` dùng `jiwer` và `pyannote.metrics` đo WER theo 4 nhóm giọng, DER, RTF, và độ chính xác từ khóa `glossary.json` (Before vs After LLM), xuất `report.md` & `report.json`.
+- **Docker Compose (`infra/`):** `docker-compose.yml` (CPU mặc định) và `docker-compose.gpu.yml` (NVIDIA GPU passthrough) gồm `postgres` (`pgvector`), `redis`, `ollama`, `api`, `worker`, `web`, và `nginx` reverse proxy.
 
 ---
 
-## Phần 2: Các Bước Tiếp Theo Để Train AI & Chạy Thật
+## Phần 2: Hướng Phát Triển Tiếp Theo
 
-### Bước 1: Hoàn thiện môi trường chạy AI & Hạ tầng
-1. Tạo `apps/api/.env` từ `apps/api/.env.example` và điền `HF_TOKEN` (sau khi đồng ý điều khoản `pyannote/speaker-diarization-3.1` và `pyannote/segmentation-3.0` trên Hugging Face).
-2. Cài đặt các thư viện AI còn lại trong `apps/api/.venv`:
-   ```powershell
-   cd d:\icp-vbch\apps\api
-   .\.venv\Scripts\Activate.ps1
-   pip install torch torchaudio deepfilternet pyrnnoise silero-vad pyannote.audio faster-whisper
-   pip install transformers datasets peft ctranslate2 jiwer pyannote.metrics
-   ```
-3. Bật Postgres (`pgvector`), Redis, Ollama và pull 2 model cục bộ:
-   ```powershell
-   cd d:\icp-vbch\infra
-   docker compose up -d postgres redis ollama
-   docker exec -it icp-ollama ollama pull qwen2.5:7b-instruct
-   docker exec -it icp-ollama ollama pull nomic-embed-text
-   ```
+### 1. Hoàn thiện trải nghiệm trên Giao diện Web
+- Gắn `SpeakerEnrollForm` vào thanh điều hướng / tab riêng trong `MeetingWorkspace.tsx` để thư ký đăng ký giọng nói nhân sự trực tiếp trên UI.
+- Thêm nút **Duyệt & Lưu vào RAG** (`approve_and_index: true`) ở cột phải `SummaryColumn.tsx` để kích hoạt Celery nhúng biên bản vào `pgvector`.
+- Bổ sung trang/khung **Hỏi đáp lịch sử cuộc họp (RAG Q&A)** và nút **Xuất biên bản Word (`.docx`) / PDF** theo mẫu biểu BSR.
 
-### Bước 2: Chuẩn bị Dataset giọng Quảng Ngãi & thuật ngữ BSR
-- Thu thập các đoạn audio `.wav` 16kHz mono (5–20 giây/đoạn) và transcript chuẩn tương ứng.
-- Lưu thành file `manifest.json` (`[{"audio_filepath": "...", "text": "..."}]`).
-- Bổ sung thêm các thuật ngữ riêng của đơn vị vào `apps/api/app/services/asr_engine/glossary.json`.
+### 2. Nâng cấp xử lý Async cho cuộc họp dài
+- Chuyển luồng `USE_MOCK_PIPELINE=false` trong `POST /meetings/upload` sang **Celery Async Job** (trả `job_id` ngay + endpoint `GET /meetings/{id}/status` hoặc polling trên UI) để xử lý file ghi âm 30–60 phút không bị HTTP timeout.
 
-### Bước 3: Train LoRA & Convert sang CTranslate2 (trên máy có GPU NVIDIA)
-```powershell
-python ml_ops/lora_training/train_phowhisper_lora.py `
-  --manifest data/quang_ngai/manifest.json `
-  --model-name vinai/PhoWhisper-medium `
-  --output-dir outputs/phowhisper-quangngai-lora `
-  --epochs 5
+### 3. Chuẩn bị dữ liệu & Huấn luyện AI chuyên sâu cho BSR
+- Thu thập tập audio giọng Quảng Ngãi (16kHz mono) + transcript chuẩn, cập nhật đầy đủ thuật ngữ đơn vị vào `glossary.json`.
+- Chạy `train_phowhisper_lora.py` → `convert_to_ct2.py` → cấu hình `ASR_QUANG_NGAI_LORA_MODEL_PATH` trong `apps/api/.env`.
+- Train checkpoint cho `DialectClassifier` (4 nhãn vùng miền) và chạy `ml_ops/eval_benchmark/evaluate.py` để nghiệm thu WER / DER / RTF trước khi triển khai chính thức.
 
-python ml_ops/lora_training/convert_to_ct2.py `
-  --base-model vinai/PhoWhisper-medium `
-  --lora-dir outputs/phowhisper-quangngai-lora `
-  --ct2-output-dir outputs/phowhisper-quangngai-ct2 `
-  --quantization int8_float16
-```
-- Cập nhật `ASR_MODEL_PATH=outputs/phowhisper-quangngai-ct2` trong `apps/api/.env`.
-
-### Bước 4: Đánh giá chất lượng trước khi đưa vào sử dụng
-```powershell
-python ml_ops/eval_benchmark/evaluate.py `
-  --csv ml_ops/eval_benchmark/sample_dataset.csv `
-  --output-dir ml_ops/eval_benchmark/reports `
-  --use-preprocessor
-```
-Kiểm tra `ml_ops/eval_benchmark/reports/report.md` để so sánh WER, DER, RTF và độ chính xác từ khóa kỹ thuật trước & sau LLM refiner.
-
-### Bước 5: Nối Pipeline AI thật thay cho Mock trong Backend
-- Cập nhật `POST /meetings/upload` (và Celery worker) trong `apps/api/app/main.py` để thay thế `build_mock_meeting_response(...)` bằng luồng xử lý thật:
-  1. `AudioPreprocessor.process(...)` (khử ồn + VAD + Diarization)
-  2. `FasterWhisperTranscriber.transcribe_diarized_segments(...)` (ASR + word timestamps/confidence)
-  3. `MeetingRefiner.refine_transcript(...)` & `MeetingRefiner.summarize_meeting(...)` (hiệu đính phương ngữ + tóm tắt biên bản)
-- Sau khi triển khai, dữ liệu thư ký sửa qua UI (`PATCH /meetings/{id}/segments/{seg_id}`) sẽ được thu thập tự động vào PostgreSQL (`GET /feedback/export-jsonl`) để tái huấn luyện LoRA định kỳ.
+### 4. Tích hợp RAG Hỏi Đáp Lịch Sử Cuộc Họp
+- Thêm endpoint `POST /meetings/ask` truy vấn Cosine Distance trên `meeting_minute_embeddings` (`pgvector`) kết hợp `qwen2.5:7b-instruct` cục bộ để tra cứu quyết định và đầu việc của các cuộc họp trước.

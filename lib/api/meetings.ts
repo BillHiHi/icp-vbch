@@ -1,7 +1,9 @@
 import type {
+  DialectRegion,
   MeetingUploadResponse,
   SegmentUpdateRequest,
   SegmentUpdateResponse,
+  SpeakerEnrollResponse,
 } from "@/types/meeting";
 
 const DEFAULT_API_BASE_URL = "http://localhost:8000";
@@ -84,4 +86,41 @@ export async function updateMeetingSegment(
   }
 
   return (await response.json()) as SegmentUpdateResponse;
+}
+
+export interface EnrollSpeakerPayload {
+  full_name: string;
+  department: string;
+  default_region: DialectRegion;
+  file: File;
+}
+
+export async function enrollSpeaker(
+  payload: EnrollSpeakerPayload,
+): Promise<SpeakerEnrollResponse> {
+  const formData = new FormData();
+  formData.append("full_name", payload.full_name);
+  formData.append("department", payload.department);
+  formData.append("default_region", payload.default_region);
+  formData.append("file", payload.file);
+
+  const response = await fetch(`${getApiBaseUrl()}/speakers/enroll`, {
+    method: "POST",
+    body: formData,
+  });
+
+  if (!response.ok) {
+    let message = `Enroll failed with status ${response.status}`;
+    try {
+      const errorData = (await response.json()) as ApiErrorPayload;
+      if (typeof errorData.detail === "string" && errorData.detail.length > 0) {
+        message = errorData.detail;
+      }
+    } catch {
+      // Ignore JSON parse error and keep status message.
+    }
+    throw new Error(message);
+  }
+
+  return (await response.json()) as SpeakerEnrollResponse;
 }
